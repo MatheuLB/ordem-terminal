@@ -47,16 +47,37 @@ function scene(){
 q('.scene').style.backgroundImage='url('+images[5+loc]+')';q('h1').textContent=places[loc]
 q('.phase').textContent='Cena '+sceneNo+'  /  '+phases[phase]+'  /  Rodada '+round
 q('.next').textContent='Rodada '+round+'  ＋'}
+function confirmRemoval(){
+ if(player||pending||!a()?.code)return
+ const target=id,name=names[id],confirmCode=a().code
+ const dialog=document.createElement('dialog')
+ dialog.style.cssText='color:#eefaff;background:#0c1923;border:1px solid #4e656e;border-radius:16px;width:min(90%,410px);padding:22px'
+ dialog.innerHTML='<h2>Excluir personagem?</h2><p></p><label>Digite o nome para confirmar<input autocomplete="off" spellcheck="false"></label><div class="line"></div>'
+ dialog.querySelector('p').textContent='A ficha de '+name+', suas fotos, notas, mensagens e pistas serão apagadas. O código de acesso será revogado. Esta ação não pode ser desfeita.'
+ const field=dialog.querySelector('input'),line=dialog.querySelector('.line')
+ btn(line,'Cancelar',()=>dialog.close())
+ let ok=btn(line,'Excluir definitivamente',async()=>{
+ if(player||field.value.trim()!==name||agents[target]?.code!==confirmCode)return
+ ok.disabled=true;field.disabled=true
+ try{
+ await request('/change',{uid:crypto.randomUUID(),id:target,remove:name,confirmCode})
+ dialog.close();location.reload()
+ }catch{field.disabled=false;ok.disabled=false;dialog.querySelector('p').textContent='Não foi possível confirmar a exclusão. Atualize a página para conferir a equipe.'}
+ })
+ ok.style.background='#a63340';ok.disabled=true
+ field.oninput=()=>ok.disabled=field.value.trim()!==name
+ dialog.onclose=()=>dialog.remove();root.append(dialog);dialog.showModal();field.focus()
+}
 function roster(){
 let r=q('.roster');r.replaceChildren()
 names.forEach((n,i)=>{let b=btn(r,'',()=>{if(pending)return;feedback='';id=i;tab=0;group=1;skill=i===2||i===3?6:5;bonus.forEach(x=>x.value=0);render();save()})
 let [pv,pd]=agents[i].v;b.setAttribute('aria-pressed',id===i);b.disabled=!!pending
 b.innerHTML='<img alt="" src="'+(photo[i]||images[i])+'"><span>'+n+(vUnread(i)?' ●':'')+'<i class="track"><i style="width:'+pv/max[i][0]*100+'%;background:#ff8479"></i></i><em>'+pv+' PV　'+pd+' PD</em></span>'})
 q('.summary').innerHTML='<img alt="" src="'+(photo[id]||images[id])+'"><div><small>FICHA DO AGENTE</small><strong>'+names[id]+'</strong></div>'
-if(player)personal();else if(a().code){let c=btn(r,'Ver código de acesso',()=>{c.textContent=a().code;c.style.wordBreak='break-all'});c.style.width='100%'}q('.direct').textContent='Rádio · '+names[id]+' ↗'
+if(player)personal();else if(a().code){let c=btn(r,'Ver código de acesso',()=>{c.textContent=a().code;c.style.wordBreak='break-all'});c.style.width='100%';let del=btn(r,'Excluir personagem',confirmRemoval);del.style.cssText='width:100%;color:#ffaba5;border-color:#773f46;justify-content:center';del.disabled=!!pending}q('.direct').textContent='Rádio · '+names[id]+' ↗'
 q('.roller small').textContent='TESTE DE '+names[id].toUpperCase()
 }
-function selector(title,options,value,fn){let l=document.createElement('label');l.textContent=title;let el=document.createElement('select');options.forEach((t,i)=>el.add(new Option(t,i)));el.selectedIndex=value;el.onchange=()=>fn(el.selectedIndex);l.append(el);box.append(l)}
+function selector(title,options,value,fn){let l=document.createElement('label');l.textContent=title;let el=document.createElement('select');options.forEach((t,i)=>el.add(new Option(t,i)));el.value=String(value);el.onchange=()=>fn(Number(el.value));l.append(el);box.append(l)}
 function picture(i,label){let im=document.createElement('img');im.src=images[i];im.alt=label;box.append(im)}
 function tools(){
 all('.tools button').forEach((b,i)=>b.setAttribute('aria-pressed',tool===i));q('.roller').hidden=tool!==0;box.hidden=!tool;box.replaceChildren()
@@ -110,7 +131,7 @@ who.selectedIndex=id
 q('.master').setAttribute('aria-pressed',!player);q('.player').setAttribute('aria-pressed',player)
 q('.sound').textContent=sound?'Som ligado':'Som desligado'
 q('header small').textContent=player?'TERMINAL DO AGENTE':'CENTRAL DO MESTRE'
-q('aside small').textContent=player?'MINHA IDENTIDADE':'EQUIPE　/　'+names.length
+q('aside small').textContent=player?'MINHA IDENTIDADE':'EQUIPE　/　'+names.filter(Boolean).length
 q('.mission').hidden=player;q('.direct').hidden=player
 all('.tools button')[1].textContent=player?'Missão':'Cenas'
 }
@@ -159,7 +180,7 @@ q('.newagent').onclick=()=>{if(player)return;
 edit.hidden=!edit.hidden;if(edit.hidden)return
 edit.innerHTML='<small>CRIAR AGENTE · NOVO ACESSO</small><div class="faces"></div><div class="grid"></div>'
 let faceIndex=0,grid=q('.grid')
-images.slice(0,5).forEach((pic,i)=>{let b=btn(q('.faces'),'',()=>{faceIndex=i;all('.faces button').forEach((el,j)=>el.setAttribute('aria-pressed',i===j))});b.innerHTML='<img alt="'+names[i]+'" src="'+pic+'">';b.setAttribute('aria-pressed',i===0)})
+images.slice(0,5).forEach((pic,i)=>{let b=btn(q('.faces'),'',()=>{faceIndex=i;all('.faces button').forEach((el,j)=>el.setAttribute('aria-pressed',i===j))});b.innerHTML='<img alt="'+(names[i]||'Retrato')+'" src="'+pic+'">';b.setAttribute('aria-pressed',i===0)})
 function field(title,value,options){let l=document.createElement('label');l.textContent=title;let el=document.createElement(options?'select':'input');if(options)options.forEach(v=>el.add(new Option(v,v)));el.value=value;el.maxLength=26;if(typeof value==='number'){el.type='number';el.min=1;el.max=999;el.required=true}l.append(el);grid.append(l);return el}
 let name=field('Codinome',''),profile=field('Perfil','Analista',['Analista','Executor','Vigilante','Livre']),role=field('Vocação','Observador'),job=field('Ocupação','Investigador'),hp=field('PV',24),pd=field('PD',24),diceFields=attrs.map(x=>field(x+' · dado','8',['4','6','8','10','12','20']))
 let pickSkill=field('Perícia em destaque','Percepção',skills.flat()),value=field('Dado da perícia','10',['4','6','8','10','12','20'])
@@ -179,7 +200,7 @@ let token='',rev=0,base,queue=[],serial=0,busy=false
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function request(url,body){
 const r=await fetch((window.ORDEM_API||'')+url,{headers:{'X-Mesa-Code':token},method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(32000)})
-if(!r.ok)throw Error(String(r.status))
+if(r.status===401&&base){localStorage.removeItem('ordem');location.reload()}if(!r.ok)throw Error(String(r.status))
 return r.json()}
 function resizePhoto(url,which,index){
 let pic=new Image();pic.onload=()=>{let c=document.createElement('canvas');c.width=c.height=360;let n=Math.min(pic.width,pic.height);c.getContext('2d').drawImage(pic,(pic.width-n)/2,(pic.height-n)/2,n,n,0,0,360,360)
@@ -215,7 +236,7 @@ if(first){player=d.role!==-1;id=player?d.role:0;skill=id===2||id===3?6:5;tool=pl
 loc=d.loc;phase=d.phase;round=d.round;sceneNo=d.sceneNo
 if(first||sceneNo!==previous){pick=loc;nextPhase=phase}
 d.agents.forEach((v,i)=>{
-if(!v)return
+if(!v){delete agents[i];delete names[i];delete photo[i];delete userPhoto[i];delete stats[i];delete max[i];return}
 let old=agents[i]||{},k=player?'fromGM':'fromPlayer'
 if(!first&&v[k]>(old[k]||0))received=i
 names[i]=v.name;stats[i]=v.stats;max[i]=v.max
@@ -223,6 +244,16 @@ photo[i]=v.photo||images[v.face];userPhoto[i]=v.avatar
 agents[i]={...v,draft:old.draft||'',reply:old.reply||'',clue:old.clue||0}
 if(!who.options[i])who.add(new Option(v.name,i))})
 rev=d.rev;snap()
+let empty=!player&&!a()
+if(empty){
+ const next=d.agents.findIndex(Boolean)
+ id=Math.max(0,next);tab=0;group=1;skill=id===2||id===3?6:5;tool=2
+ notice.replaceChildren();first=true
+}
+const blank=!player&&!a()
+q('.layout').hidden=blank;q('.banner').hidden=blank
+if(blank){q('.roster').replaceChildren();q('.newagent').hidden=false;net.textContent='Equipe vazia · Use + Agente para criar uma ficha.';return}
+if(!player&&!q('.roster').children.length)first=true
 if(first)render()
 else{
 scene();let focus=document.activeElement
@@ -302,6 +333,8 @@ localStorage.setItem('ordem',token);login.hidden=true;root.hidden=false;net.text
 }catch(err){document.querySelector('#error').textContent=err.message==='401'?'Código inválido':'Não foi possível entrar. Confira a conexão.';login.querySelector('button').disabled=false;console.error(err)}}
 if(localStorage.getItem('ordem')){pass.value=localStorage.getItem('ordem');login.onsubmit()}
 })()
+
+
 
 
 
