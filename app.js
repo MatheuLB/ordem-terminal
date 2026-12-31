@@ -126,7 +126,7 @@ bonus.forEach(b=>b.value=0);dt.value=10;mod.value=0;render();save()}
 q('.logout').onclick=async()=>{if(localStorage.getItem('ordemPush')==='1'){try{await pushConfig(true)}catch{localStorage.removeItem('ordemPush')}}localStorage.removeItem('ordem');location.reload()};q('.master').onclick=()=>switchTo(false,id);q('.player').onclick=()=>switchTo(true,id)
 who.onchange=()=>switchTo(player,who.selectedIndex)
 q('.sound').onclick=()=>{sound=!sound;chromeUI();if(sound)ping();save()}
-function chromeUI(){q('.newagent').hidden=player;root.classList.toggle('playing',player);
+function chromeUI(){q('.invites').hidden=player;q('.newagent').hidden=player;root.classList.toggle('playing',player);
 who.selectedIndex=id
 q('.master').setAttribute('aria-pressed',!player);q('.player').setAttribute('aria-pressed',player)
 q('.sound').textContent=sound?'Som ligado':'Som desligado'
@@ -145,7 +145,7 @@ add(p,a().profile||'Agente da Ordem')
 let u=btn(p,'Foto do jogador',()=>upload(userPhoto));u.className="userPic";if(userPhoto[id]){let pic=document.createElement('img');pic.src=userPhoto[id];pic.alt='Jogador';u.prepend(pic)}
 let alias=document.createElement('input');alias.placeholder='Apelido';alias.maxLength=32;alias.value=a().nickname;alias.oninput=()=>{a().nickname=alias.value;save()};p.append(alias)
 if(id<2){add(p,'Ímpeto · '+a().imp+' / '+(id?5:3),'bubble');let track=add(p,'','pips');for(let j=0;j<(id?5:3);j++)add(track,'',j<a().imp?'lit':'');let use=btn(p,'Usar 1 ímpeto · +d4',()=>{if(pending||!a().imp)return;let sel=bonus.find(b=>!+b.value);if(!sel)return;a().imp--;sel.value=4;show(0);ready();save()});use.disabled=!a().imp||bonus.every(b=>+b.value)}
-btn(p,'Abrir rádio →',()=>show(2))
+btn(p,'Editar minha ficha',()=>sheetForm(false));btn(p,'Meu código individual',()=>showCode(token,false));btn(p,'Abrir rádio →',()=>show(2))
 }
 function journal(){
 box.innerHTML='<small>MISSÃO ATUAL</small>';picture(5+loc,places[loc]);add(box,places[loc]+' · '+phases[phase]+' · Rodada '+round,'bubble')
@@ -196,6 +196,93 @@ let rows=skills.map((list,i)=>[+diceFields[i].value,...list.map(x=>x===pickSkill
 edit.hidden=true;enqueue({id,create:{name:n,face:faceIndex,max:[+hp.value,+pd.value],stats:rows,profile:[profile.value,role.value,job.value].join(' · ')}})
 },'go')}
 const login=document.querySelector('#login'),net=document.querySelector('#net'),pass=document.querySelector('#pass')
+const sheetBox=document.querySelector('#sheetBox')
+function modal(title){
+ sheetBox.innerHTML='<small>ORDO REALITAS　/　MESA</small><h2 id="sheetTitle"></h2>'
+ sheetBox.querySelector('h2').textContent=title
+ if(!sheetBox.open)sheetBox.showModal()
+ sheetBox.scrollTop=0
+}
+function paragraph(text){
+ const p=document.createElement('p');p.textContent=text;sheetBox.append(p)
+}
+function copyKey(code){
+ const input=document.createElement('input');input.className='code';input.readOnly=true;input.value=code;input.ariaLabel='Código';sheetBox.append(input)
+ const copy=btn(sheetBox,'Copiar código',async()=>{
+ try{await navigator.clipboard.writeText(code);copy.textContent='Copiado ✓'}
+ catch{input.focus();input.select();copy.textContent='Selecione Copiar no dispositivo'}
+ })
+}
+function showCode(code,fresh){
+ modal(fresh?'Personagem criado':'Meu código individual')
+ paragraph('Guarde este código em particular. Use-o para entrar com a mesma ficha em qualquer dispositivo. Quem tiver o código poderá editar seu personagem.')
+ copyKey(code)
+ if(fresh)localStorage.setItem('ordem',code)
+ btn(sheetBox,fresh?'Abrir minha ficha':'Fechar',()=>{sheetBox.close();if(fresh)location.reload()},'go')
+}
+async function invites(action){
+ if(player)return
+ if(action&&!confirm(action==='stop'?'Desativar novas inscrições? As fichas existentes serão mantidas.':'Substituir o convite anterior? As fichas existentes serão mantidas.'))return
+ modal('Convite da mesa')
+ try{
+ const result=await request('/invite',action?{action}:undefined)
+ paragraph('Envie o link do site e este convite ao grupo. Cada pessoa cria uma ficha e recebe seu próprio código. O convite não abre fichas.')
+ if(result.invite){
+ copyKey(result.invite)
+ btn(sheetBox,'Trocar convite',()=>invites('renew'))
+ btn(sheetBox,'Desativar convite',()=>invites('stop'),'warn')
+ }else btn(sheetBox,'Gerar convite',()=>invites('renew'),'go')
+ }catch{paragraph('Não foi possível consultar o convite. Tente novamente.')}
+ btn(sheetBox,'Fechar',()=>sheetBox.close())
+}
+q('.invites').onclick=()=>invites()
+document.querySelector('#join').onclick=()=>sheetForm(true)
+function sheetForm(joining){
+ if(!joining&&(!player||pending))return
+ modal(joining?'Criar personagem':'Editar minha ficha')
+ const old=joining?null:a(),parts=old?.profile?.split(' · ')||[]
+ const field=(host,title,value,options)=>{
+ const label=document.createElement('label');label.textContent=title
+ const input=document.createElement(options?'select':'input')
+ if(options)options.forEach(v=>input.add(new Option(v,v)))
+ else{input.maxLength=36;input.autocomplete='off'}
+ input.value=String(value);label.append(input);host.append(label);return input}
+ const invite=joining?field(sheetBox,'Código de convite do mestre',''):null
+ if(invite){invite.spellcheck=false;invite.autocapitalize='none';invite.maxLength=48}
+ const grid=add(sheetBox,'','formGrid')
+ const name=field(grid,'Codinome',old?.name||'');name.maxLength=26
+ const profile=field(grid,'Perfil',parts[0]||(['Executor','Executor','Analista','Analista','Livre'][id]&&!joining?['Executor','Executor','Analista','Analista','Livre'][id]:'Analista'),['Analista','Executor','Vigilante','Livre'])
+ const voc=field(grid,'Vocação',parts[1]||(!joining?['Focado','Marcial','','','Curandeiro'][id]||'':''))
+ const job=field(grid,'Ocupação',parts[2]||'')
+ const maxima=['PV máximos','PD máximos'].map((t,i)=>{let f=field(grid,t,old?.max[i]??24);f.type='number';f.required=true;f.min=1;f.max=999;return f})
+ paragraph(joining?'Ajuste os dados conforme as regras da sua mesa. Você poderá escolher um retrato depois de entrar.':'Os pontos já gastos são mantidos ao alterar os máximos. Mensagens, itens e notas ficam na ficha.')
+ const dice=[4,6,8,10,12,20].map(n=>'d'+n)
+ const attributes=add(sheetBox,'','formGrid')
+ const values=attrs.map((t,i)=>field(attributes,t,'d'+(old?.stats[i][0]??8),dice))
+ const rows=attrs.map((t,i)=>{
+ const details=document.createElement('details');details.innerHTML='<summary>Perícias de '+t+'</summary>';sheetBox.append(details)
+ const container=add(details,'','formGrid')
+ const labels=(!joining&&i===1&&id>=2&&id<=4)?[...(id===4?['Aptidão (Exatas)']:['Aptidão (Burocracia)',id===2?'Aptidão (Exatas)':'Aptidão (Humanas)']),...skills[1].slice(1)]:skills[i]
+ return [values[i],...labels.map((label,j)=>field(container,label,'d'+(old?.stats[i][j+1]??4),dice))]})
+ const actions=add(sheetBox,'','actions'),err=add(actions,'');err.setAttribute('role','alert')
+ const cancel=btn(actions,'Cancelar',()=>sheetBox.close())
+ const submit=btn(actions,joining?'Criar e receber meu código':'Salvar alterações',async()=>{
+ err.textContent=''
+ const n=name.value.trim(),code=joining?invite.value.trim().toLowerCase():token
+ if(joining&&!/^[a-f0-9]{24}$/.test(code)){err.textContent='Confira o convite de 24 caracteres fornecido pelo mestre.';invite.focus();return}
+ if(!/^[-\p{L}\p{N} ._]+$/u.test(n)){err.textContent='Escolha um codinome usando letras, números, espaços, ponto ou traço.';name.focus();return}
+ if(!maxima.every(f=>f.reportValidity()))return
+ const body={name:n,profile:[profile.value,voc.value.trim(),job.value.trim()].join(' · '),max:maxima.map(f=>+f.value),face:old?.face??crypto.getRandomValues(new Uint8Array(1))[0]%5,stats:rows.map(r=>r.map(f=>Number(f.value.slice(1))))}
+ submit.disabled=cancel.disabled=true
+ try{
+ const r=await fetch(window.ORDEM_API+(joining?'/join':'/sheet'),{method:'POST',headers:{'X-Mesa-Code':code},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)})
+ if(!r.ok){err.textContent=({401:'Convite inválido ou desativado.',403:'Acesso negado.',409:'Codinome já usado. Escolha outro ou tente novamente.',422:'A mesa atingiu o limite de 30 personagens.'})[r.status]||'Confira os dados e tente novamente.';return}
+ if(joining)showCode((await r.json()).code,true)
+ else{sheetBox.close();net.textContent='Ficha salva';wake()}
+ }catch{err.textContent='Não foi possível confirmar o envio. Confira a conexão e consulte o mestre antes de repetir.'}
+ finally{submit.disabled=cancel.disabled=false}
+ },'go')
+}
 let token='',rev=0,base,queue=[],serial=0,busy=false
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function request(url,body){
@@ -231,7 +318,7 @@ catch(e){if(e.message==='400'){queue.shift();net.textContent='Alteração recusa
 net.textContent='Sem conexão · alterações pendentes, mantenha a tela aberta';await wait(2200)}
 }busy=false}
 function applyState(d,first){
-let previous=sceneNo,received=-1
+let previous=sceneNo,received=-1,changedSheet=false
 if(first){player=d.role!==-1;id=player?d.role:0;skill=id===2||id===3?6:5;tool=player?0:2}
 loc=d.loc;phase=d.phase;round=d.round;sceneNo=d.sceneNo
 if(first||sceneNo!==previous){pick=loc;nextPhase=phase}
@@ -239,7 +326,7 @@ d.agents.forEach((v,i)=>{
 if(!v){delete agents[i];delete names[i];delete photo[i];delete userPhoto[i];delete stats[i];delete max[i];return}
 let old=agents[i]||{},k=player?'fromGM':'fromPlayer'
 if(!first&&v[k]>(old[k]||0))received=i
-names[i]=v.name;stats[i]=v.stats;max[i]=v.max
+if(i===id&&(names[i]!==v.name||JSON.stringify(stats[i])!==JSON.stringify(v.stats)))changedSheet=true;names[i]=v.name;stats[i]=v.stats;max[i]=v.max
 photo[i]=v.photo||images[v.face];userPhoto[i]=v.avatar
 agents[i]={...v,draft:old.draft||'',reply:old.reply||'',clue:old.clue||0}
 if(!who.options[i])who.add(new Option(v.name,i))})
@@ -252,13 +339,13 @@ if(empty){
 }
 const blank=!player&&!a()
 q('.layout').hidden=blank;q('.banner').hidden=blank
-if(blank){q('.roster').replaceChildren();q('.newagent').hidden=false;net.textContent='Equipe vazia · Use + Agente para criar uma ficha.';return}
+if(blank){q('.invites').hidden=false;q('.roster').replaceChildren();q('.newagent').hidden=false;net.textContent='Equipe vazia · Use + Agente para criar uma ficha.';return}
 if(!player&&!q('.roster').children.length)first=true
 if(first)render()
 else{
 scene();let focus=document.activeElement
 if(!focus||!focus.matches?.('aside input'))meters()
-if(tab===1)panel()
+if(tab===1||changedSheet&&tab===0)panel();if(changedSheet&&!pending)ready()
 if(tool!==0&&(!focus||!focus.matches?.('.tool textarea,.tool select')))tools()
 history();alerts()
 if(received>=0||sceneNo!==previous){
@@ -333,6 +420,7 @@ localStorage.setItem('ordem',token);login.hidden=true;root.hidden=false;net.text
 }catch(err){document.querySelector('#error').textContent=err.message==='401'?'Código inválido':'Não foi possível entrar. Confira a conexão.';login.querySelector('button').disabled=false;console.error(err)}}
 if(localStorage.getItem('ordem')){pass.value=localStorage.getItem('ordem');login.onsubmit()}
 })()
+
 
 
 
